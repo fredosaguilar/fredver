@@ -409,7 +409,8 @@ select.plain:hover{background:var(--hover)}
 .mie{padding:8px 12px;font-size:12px;color:var(--mut)}.mie.small{font-size:11px;border-top:1px solid var(--line)}
 .ed{min-height:150px;padding:12px 14px;outline:none;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .compose .ed{min-height:240px;border:1px solid var(--line);border-radius:0 0 8px 8px}
-.ed.empty:before{content:attr(data-ph);color:var(--mut);pointer-events:none}
+.ed.blank:before{content:attr(data-ph);color:var(--mut);pointer-events:none}
+.ed{text-align:left}
 .ed ul,.ed ol{margin:4px 0;padding-left:24px}.ed a{color:var(--info)}
 .review{width:auto;border-radius:18px;padding:6px 10px;font-size:13px}
 .saved{font-size:12px;color:var(--mut);align-self:center}
@@ -918,7 +919,7 @@ function fillTemplate(html,extra={}){
 function editor(target,{placeholder='',onInput,extra}={}){
   const ed=h('div',{class:'ed',contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Message','data-ph':placeholder});
   ed.innerHTML=target.html||'';
-  const changed=()=>{target.html=ed.innerHTML;ed.classList.toggle('empty',!ed.textContent.trim());onInput?.()};
+  const changed=()=>{target.html=ed.innerHTML;ed.classList.toggle('blank',!ed.textContent.trim());onInput?.()};
   ed.addEventListener('input',changed);
   // Paste as plain text so pasted web pages don't bring odd fonts/colors into client emails.
   ed.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))});
@@ -946,7 +947,7 @@ function editor(target,{placeholder='',onInput,extra}={}){
     b('• List','Bulleted list',()=>cmd('insertUnorderedList')),b('1. List','Numbered list',()=>cmd('insertOrderedList')),
     b('🔗 Link','Insert link',()=>{const u=prompt('Link address (https://…)');if(!u)return;if(!/^(https?:\/\/|mailto:|tel:)/i.test(u))return alert('Use a full address starting with https://');cmd('createLink',u)}),
     b('Clear','Remove formatting',()=>cmd('removeFormat')),tpl);
-  ed.classList.toggle('empty',!ed.textContent.trim());
+  ed.classList.toggle('blank',!ed.textContent.trim());
   return [tb,ed];
 }
 const plainOf=html=>{const d=document.createElement('div');d.innerHTML=html||'';return d.textContent.trim()};
@@ -994,7 +995,7 @@ function startReply(mode){
   setTimeout(()=>main.querySelector(mode==='forward'?'.rto input':'.reply .ed')?.focus(),0);
 }
 function openDraft(d){
-  S.reply={mode:d.mode,from:d.from_addr,to:d.to_addrs,cc:d.cc_addrs,bcc:d.bcc_addrs,html:d.body_html,showCc:!!(d.cc_addrs||d.bcc_addrs),attach:true,error:'',sending:false,fromDraft:true};
+  S.reply={mode:d.mode,from:d.from_addr,to:d.to_addrs,cc:d.cc_addrs,bcc:d.bcc_addrs,html:d.body_html,showCc:!!(d.cc_addrs||d.bcc_addrs),attach:true,error:'',sending:false,fromDraft:true,focused:true};
   renderMain();setTimeout(()=>main.querySelector('.reply .ed')?.focus(),0);
 }
 // Shared drafts: the reply is saved for the whole team a moment after you stop typing.
@@ -1027,8 +1028,11 @@ function renderReply(){
     }catch(e){r.error=e.message.includes('Invalid')?'Check the email addresses.':e.message;r.sending=false;renderMain()}
   };
   const line=(k,label,cls)=>h('label',{class:'rl '+(cls||'')},h('span',{},label),h('input',{value:r[k],'aria-label':label,oninput:e=>{r[k]=e.target.value;saveDraftSoon()}}));
-  const [tb,ed]=editor(r,{placeholder:r.mode==='forward'?'Add a message (optional context for the recipient)':'Write your reply',
+  const [tb,ed]=editor(r,{placeholder:r.mode==='forward'?'Add a message (optional context for the recipient)':'',
     onInput:()=>{if(!S.replying&&plainOf(r.html)){S.replying=true;heartbeat()}saveDraftSoon()}});
+  // Like Gmail: when a reply opens, the cursor is already blinking at the start of the message, ready to type.
+  if(!r.focused){r.focused=true;setTimeout(()=>{if(!ed.isConnected)return;ed.focus();const rg=document.createRange();rg.selectNodeContents(ed);rg.collapse(!plainOf(r.html));
+    const sel=getSelection();sel.removeAllRanges();sel.addRange(rg);ed.scrollIntoView({block:'nearest',behavior:'smooth'})},60)}
   const others=S.members.filter(m=>m.id!==S.me?.id);
   const review=others.length?h('select',{class:'review','aria-label':'Ask a teammate to review this draft',onchange:async e=>{
     const uid=e.target.value;if(!uid)return;
