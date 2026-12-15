@@ -71,6 +71,7 @@ function myLabelMenu(onPick){
   return m;
 }
 
+const unent=(s)=>{if(!s||!s.includes('&'))return s||'';const t=document.createElement('textarea');t.innerHTML=s;return t.value};
 function when(iso){if(!iso)return '';const d=new Date(iso),n=new Date();
   if(d.toDateString()===n.toDateString())return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   if(d.getFullYear()===n.getFullYear())return d.toLocaleDateString([],{month:'short',day:'numeric'});
@@ -516,8 +517,14 @@ select.plain:hover{background:var(--hover)}
 
 function placeMain(){
   if(!S.open){mainHost.style.display='none';return}
-  const m=document.querySelector('div[role="main"]');let r=m?.getBoundingClientRect();
-  const top=r&&r.width>300?r.top:64,left=r&&r.width>300?r.left:(navHost.dataset.floating?16:256);
+  // Sit just below Gmail's top bar (search box) and right of its sidebar. Gmail can have several role="main"
+  // elements, some hidden or scrolled (search results, reading pane), so only trust a visible one and never let
+  // the pane ride up over the search bar or off the top of the screen.
+  const hdr=[...document.querySelectorAll('header[role="banner"],div[role="banner"],header')].map(e=>e.getBoundingClientRect()).find(b=>b.height>30&&b.width>400&&b.top>=0&&b.top<40);
+  const minTop=hdr?Math.round(hdr.bottom):64;
+  const r=[...document.querySelectorAll('div[role="main"]')].map(e=>e.getBoundingClientRect())
+    .filter(b=>b.width>300&&b.height>200&&b.left>=0&&b.left<innerWidth/2&&b.top>=minTop-4&&b.top<minTop+120).sort((a,b)=>b.width*b.height-a.width*a.height)[0];
+  const top=r?r.top:minTop,left=r?r.left:(navHost.dataset.floating?16:256);
   Object.assign(mainHost.style,{display:'block',top:top+'px',left:left+'px',width:(innerWidth-left-16)+'px',height:(innerHeight-top-12)+'px'});
 }
 setInterval(placeMain,500);addEventListener('resize',placeMain);
@@ -606,7 +613,7 @@ function renderList(){
         onclick:e=>{e.stopPropagation();on?S.sel.delete(t.id):S.sel.add(t.id);renderMain()},onkeydown:e=>e.stopPropagation()}),
       h('div',{class:'from',title:t.from_email},t.from_name||t.from_email||'(unknown)',t.message_count>1?h('small',{},t.message_count):null),
       h('div',{class:'subj'},(t.tags||[]).slice(0,2).map(g=>h('span',{class:'tagc',style:`background:${g.color}1f;color:${g.color};border-color:${g.color}55`},g.name)),
-        h('b',{class:'s'},t.subject),h('span',{},t.snippet?' — '+t.snippet:'')),
+        h('b',{class:'s'},t.subject),h('span',{},t.snippet?' — '+unent(t.snippet):'')),
       h('div',{class:'meta'},
         due?h('span',{class:'sla '+due.cls,title:due.title},due.label):null,
         t.draft_by?h('span',{class:'chip none',title:'Draft reply saved by '+t.draft_by},'✎ Draft · '+t.draft_by):null,
@@ -673,7 +680,7 @@ function messageBody(m,kind){
       try{if(!fwd&&f.contentDocument.querySelector('.gmail_quote,blockquote[type=cite],.gmail_extra,#appendonsend,#divRplyFwdMsg,.yahoo_quoted,.moz-cite-prefix'))tog.hidden=false}catch{}});
     wrap.append(f,tog);return wrap;
   }
-  const text=m.text||m.snippet||'(no content)';
+  const text=m.text||unent(m.snippet)||'(no content)';
   if(fwd){
     const i=text.search(FWD_TEXT);
     if(i>0){wrap.append(h('pre',{},text.slice(0,i).trimEnd()),h('div',{class:'fwdbox'},h('div',{class:'fwdlbl'},'Forwarded message'),h('pre',{},text.slice(i).replace(FWD_TEXT,'').trim())));return wrap}
@@ -814,7 +821,7 @@ function renderConversation(){
       h('div',{class:'bigav'+(us?' us':'')},initials(nameOf(m.from))),
       h('div',{class:'who'},h('span',{class:'cnum'},i+1),h('span',{class:'ckind '+kinds[i].toLowerCase()},kinds[i]),h('b',{},nameOf(m.from)),' ',h('small',{},(m.from.match(/<([^>]+)>/)||[])[1]||''),
         (d.sentBy?.[m.id]||d.sentBy?.[m.rfcId])?h('span',{class:'chip',style:'margin-left:6px'},'Sent by '+(d.sentBy[m.id]||d.sentBy[m.rfcId])):null,
-        open?h('div',{class:'to'},'to '+[m.to,m.cc].filter(Boolean).join(', ')):h('div',{class:'snip'},m.snippet)),
+        open?h('div',{class:'to'},'to '+[m.to,m.cc].filter(Boolean).join(', ')):h('div',{class:'snip'},unent(m.snippet))),
       h('div',{class:'date',title:full(m.date)},fmtWhen(m.date),i?h('div',{class:'gap'},'+'+gap(i)+' later'):null)));
     if(open){
       card.append(h('div',{class:'body'},messageBody(m,kinds[i])));
